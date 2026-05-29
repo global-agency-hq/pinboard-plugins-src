@@ -1,0 +1,35 @@
+{
+  "displayName": "Exchange time",
+  "description": "Clock offset and latency to public time endpoints of Binance, Bybit, OKX, MEXC, Bitget, BingX, Gate, HTX and KuCoin — pick which to compare",
+  "version": "1.0.0",
+  "author": "Global Agency",
+  "defaults": {
+    "width": 300,
+    "height": 290
+  },
+  "name": "exchange-time",
+  "settings": {
+    "title": "Exchange time",
+    "help": "Pick the exchanges to poll and compare. Δ ms is each exchange's clock offset relative to the fastest-responding sample; rtt is the best round-trip latency.",
+    "fields": [
+      {
+        "name": "exchanges",
+        "type": "chips",
+        "label": "Exchanges to compare",
+        "valueType": "string",
+        "options": [
+          { "value": "Binance",     "label": "Binance" },
+          { "value": "Bybit",       "label": "Bybit" },
+          { "value": "OKX",         "label": "OKX" },
+          { "value": "MEXC",        "label": "MEXC" },
+          { "value": "Bitget",      "label": "Bitget" },
+          { "value": "BingX",       "label": "BingX" },
+          { "value": "Gate",        "label": "Gate" },
+          { "value": "HTX",         "label": "HTX" },
+          { "value": "KuCoin",      "label": "KuCoin" }
+        ],
+        "default": ["Binance", "Bybit", "OKX", "MEXC", "Bitget", "BingX", "Gate", "HTX", "KuCoin"]
+      }
+    ]
+  }
+}

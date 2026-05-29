@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Exchange time</title>
+  <style>
+    /* Visual language ported from the investing-economic-calendar widget:
+       same Segoe UI stack, 12px/11px sizing, card-rgb/panel-alpha backdrop,
+       6px radius, 24px/22px row heights, tabular-nums numerics. */
+    :root {
+      --text:        var(--theme-fg, #181c21);
+      --muted:       var(--theme-dim, #5b616e);
+      --border:      var(--theme-border, #e4eaf1);
+      --panel-alpha: var(--backdrop-alpha, 1);
+      --card-rgb:    var(--theme-bg-rgb, 255, 255, 255);
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0; padding: 0;
+      height: 100%;
+      background: transparent;
+      color: var(--text);
+      font-family: "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont,
+                   "Helvetica Neue", Arial, sans-serif;
+      font-size: 12px;
+      line-height: 1;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    /* Owns its own card-style backdrop so the global one stays hidden. */
+    #__widget_backdrop__ { display: none !important; }
+    /* The card hugs its content (height:auto) so its border always wraps
+       exactly the rows currently shown — the number of exchanges is dynamic,
+       so a fixed height would leave the frame too big or too small. The
+       content-sized card is then scaled to fill the window (see fitToWindow). */
+    .panel {
+      width: 100%; height: auto;
+      padding: 6px 0;
+      border-radius: 6px;
+      background: rgba(var(--card-rgb), var(--panel-alpha));
+      box-shadow: 0 4px 14px rgba(0, 0, 0, calc(0.15 * var(--panel-alpha)));
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-variant-numeric: tabular-nums;
+      font-size: 12px;
+      line-height: 1;
+      color: var(--text);
+    }
+    thead th {
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--muted);
+      text-align: right;
+      height: 22px;
+      padding: 0 8px;
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+      cursor: help;
+    }
+    thead th.name { text-align: left; }
+    tbody td {
+      height: 24px;
+      padding: 0 8px;
+      text-align: right;
+      white-space: nowrap;
+      border-bottom: 1px solid var(--border);
+    }
+    tbody tr:last-child td { border-bottom: none; }
+    tbody td.name {
+      text-align: left;
+      font-weight: 500;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    tbody td.name .stale {
+      display: inline-block;
+      margin-left: 4px;
+      color: var(--theme-warn);
+      font-size: 11px;
+      opacity: 0.9;
+    }
+
+    td.delta.ok    { color: var(--theme-ok); }
+    td.delta.warn  { color: var(--theme-warn); }
+    td.delta.bad   { color: #ff9c4a; }
+    td.delta.worst { color: var(--theme-err); }
+    td.delta.pending,
+    td.delta.err   { color: var(--theme-err); opacity: 0.85; font-style: italic; font-size: 11px; }
+    td.lat.ok      { color: var(--muted); }
+    td.lat.warn    { color: var(--theme-warn); }
+    td.lat.bad     { color: #ff9c4a; }
+  </style>
+</head>
+<body data-design-width="300" data-design-height="146">
+  <div class="panel">
+    <table>
+      <thead>
+        <tr>
+          <th class="name">exchange</th>
+          <th title="offset from the sample with lowest RTT in the recent window">Δ ms</th>
+          <th title="minimum RTT in the recent window — best-case round-trip">rtt</th>
+        </tr>
+      </thead>
+      <tbody id="rows">
+        <tr><td colspan="3" style="opacity:0.55;text-align:center;padding:8px 0;">loading…</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+
+    function escapeAttr(s) {
+      return String(s).replace(/[&<>"']/g,
+        (c) => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+    }
+    function deltaClass(ms) {
+      const a = Math.abs(ms);
+      if (a < 50)   return 'ok';
+      if (a < 250)  return 'warn';
+      if (a < 1000) return 'bad';
+      return 'worst';
+    }
+    function latClass(ms) {
+      if (ms < 80)  return 'ok';
+      if (ms < 200) return 'warn';
+      return 'bad';
+    }
+    function fmtDelta(ms) {
+      const sign = ms >= 0 ? '+' : '';
+      return `${sign}${ms.toFixed(0)}`;
+    }
+    function buildRttTip(e) {
+      return [
+        `min  ${e.bestRtt}ms`,
+        `p50  ${e.medianRtt}ms`,
+        `p95  ${e.p95Rtt}ms`,
+        `last ${e.lastRtt}ms`,
+        `samples ${e.samples}/${e.window}`,
+      ].join(' · ');
+    }
+    function buildDeltaTip(e) {
+      return [
+        `best  ${fmtDelta(e.bestOffset)} ms (from min-RTT sample)`,
+        `last  ${fmtDelta(e.lastOffset)} ms`,
+        `samples ${e.samples}/${e.window}`,
+      ].join('\n');
+    }
+
+    // ── Fit the content-sized card to the window ──
+    // The host wraps our content in a fixed `data-design-*` canvas
+    // (#__scale_root__) and scales it to the window. That canvas is a fixed
+    // height, but our row count is dynamic — so we resize the canvas to the
+    // card's real height and recompute the scale ourselves, keeping the
+    // rounded border tight around exactly the rows shown.
+    const DESIGN_W = 300;
+    function fitToWindow() {
+      const root  = document.getElementById('__scale_root__');
+      const panel = document.querySelector('.panel');
+      if (!root || !panel) return;            // dev server / no host scaling
+      // offsetHeight is the layout height, unaffected by the CSS transform.
+      const h = Math.max(1, panel.offsetHeight);
+      root.style.width  = DESIGN_W + 'px';
+      root.style.height = h + 'px';
+      const s  = Math.min(window.innerWidth / DESIGN_W, window.innerHeight / h);
+      const tx = (window.innerWidth  - DESIGN_W * s) / 2;
+      const ty = (window.innerHeight - h * s) / 2;
+      root.style.transform = `translate(${tx}px, ${ty}px) scale(${s})`;
+    }
+    // Re-fit on window resize. Registered on a deferred macrotask so our
+    // listener runs AFTER the host's own (added on DOMContentLoaded) and wins.
+    setTimeout(() => window.addEventListener('resize', fitToWindow), 0);
+
+    function setRows(html) {
+      $('rows').innerHTML = html;
+      fitToWindow();
+    }
+
+    function render(data) {
+      setRows(data.exchanges.map((e) => {
+        if (!e.ok) {
+          const err = e.error || 'error';
+          const cls = err === 'pending' ? 'pending' : 'err';
+          return `<tr>
+            <td class="name">${e.name}</td>
+            <td class="delta ${cls}" colspan="2" title="${escapeAttr(err)}">${err}</td>
+          </tr>`;
+        }
+        const staleBadge = e.staleErr
+          ? `<span class="stale" title="last poll failed: ${escapeAttr(e.staleErr)}">⚠</span>`
+          : '';
+        return `<tr>
+          <td class="name">${e.name}${staleBadge}</td>
+          <td class="delta ${deltaClass(e.bestOffset)}" title="${escapeAttr(buildDeltaTip(e))}">${fmtDelta(e.bestOffset)}</td>
+          <td class="lat ${latClass(e.bestRtt)}" title="${escapeAttr(buildRttTip(e))}">${e.bestRtt} ms</td>
+        </tr>`;
+      }).join(''));
+    }
+
+    // Which exchanges this widget instance shows — chosen in settings.
+    // null ⇒ no preference yet (service returns all).
+    let selected = null;
+
+    async function load() {
+      try {
+        const qs = (Array.isArray(selected) && selected.length)
+          ? '?ex=' + encodeURIComponent(selected.join(','))
+          : '';
+        const r = await fetch('/w/exchange-time/api/times' + qs);
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        const data = await r.json();
+        if (Array.isArray(selected) && !selected.length) {
+          setRows(`<tr><td colspan="3" style="opacity:0.55;text-align:center;padding:8px 0;">no exchanges selected</td></tr>`);
+          return;
+        }
+        render(data);
+      } catch (e) {
+        setRows(`<tr><td colspan="3" style="color: var(--theme-err); text-align:center; padding:8px 0;">${escapeAttr(e.message)}</td></tr>`);
+      }
+    }
+
+    function applySettings(s) {
+      selected = (s && Array.isArray(s.exchanges)) ? s.exchanges.slice() : null;
+      load();
+    }
+
+    if (window.widgetAPI) {
+      window.widgetAPI.getSettings().then(applySettings).catch(() => applySettings({}));
+      window.widgetAPI.onSettings(applySettings);
+    } else {
+      applySettings({});
+    }
+    setInterval(load, 2000);
+  </script>
+</body>
+</html>

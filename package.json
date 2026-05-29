@@ -1,0 +1,18 @@
+{
+  "name": "pinboard-plugins",
+  "version": "0.1.0",
+  "description": "Public widget plugins for Pinboard (Global Agency).",
+  "homepage": "https://github.com/global-agency-hq/pinboard-plugins-src",
+  "author": {
+    "name": "Global Agency",
+    "url": "https://global.agency"
+  },
+  "license": "MIT",
+  "scripts": {
+    "build:plugins": "node scripts/build-plugins.js",
+    "build":         "node scripts/build-plugins.js",
+    "serve":         "node scripts/serve-plugin.js",
+    "dev":           "node scripts/serve-plugin.js",
+    "release":       "node scripts/release.js"
+  }
+}

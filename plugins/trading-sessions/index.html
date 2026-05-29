@@ -1,0 +1,424 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Trading Sessions</title>
+  <style>
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      width: 100%;
+      background: transparent;
+      overflow: hidden;
+      color: var(--theme-fg);
+      font-family: "SF Pro Display", "Segoe UI Variable Display", "Segoe UI",
+                   system-ui, "Helvetica Neue", Arial, sans-serif;
+      user-select: none;
+      -webkit-user-select: none;
+      cursor: default;
+    }
+    body {
+      box-sizing: border-box;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0;
+      animation: rise 0.6s cubic-bezier(0.16, 1, 0.3, 1) both;
+    }
+    @keyframes rise {
+      from { opacity: 0; transform: translateY(6px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    /* Content-sized card — hugs the timeline with consistent padding
+       and shows the backdrop colour via --backdrop-alpha. Global
+       backdrop layer is hidden; this widget owns its card. */
+    #__widget_backdrop__ { display: none !important; }
+    .card {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      padding: 10px 14px;
+      width: 100%;                /* timeline lives at full design width */
+      border-radius: 12px;
+      background: rgba(var(--theme-bg-rgb, 0, 0, 0), var(--backdrop-alpha, 0));
+      transition: background-color 0.18s ease;
+      box-sizing: border-box;
+    }
+
+    /* ── sessions timeline ── */
+    #sessions {
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      color: var(--theme-fg);
+    }
+    .ses-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      font-size: 10px;
+      letter-spacing: 0.4px;
+    }
+    .ses-head .active {
+      color: var(--theme-fg);
+      font-weight: 600;
+    }
+    .ses-head .utc {
+      color: var(--theme-fg);
+      font-size: 9px;
+      letter-spacing: 1px;
+    }
+    .ses-row {
+      display: flex;
+      gap: 8px;
+      align-items: stretch;
+    }
+    .ses-names {
+      width: 36px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 4px;
+    }
+    .ses-names span {
+      font-size: 9px;
+      font-weight: 600;
+      letter-spacing: 0.5px;
+      line-height: 11px;
+      text-align: right;
+      color: var(--theme-fg);
+    }
+    .ses-track {
+      position: relative;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .lane {
+      position: relative;
+      height: 11px;
+      border-radius: 3px;
+      background: transparent;
+    }
+    /* Now-line uses the theme fg so it's visible on both white and
+       black backdrops. Was a hardcoded #fff that vanished on light. */
+    .now-line {
+      background: var(--theme-fg) !important;
+    }
+    .now-line::before {
+      border-top-color: var(--theme-fg) !important;
+    }
+    .bar {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      border-radius: 3px;
+      opacity: 0.78;
+      transition: opacity 0.3s ease;
+    }
+    /* Bar colour comes from inline `background-color` set per-session
+       from the user's configured colour. CSS classes don't work here
+       because the palette is user-defined. */
+
+    /* Active lane: just full opacity — no outline, no drop shadow,
+       no glow. The colour itself reads as "live now" against the
+       dimmer inactive bars. */
+    .lane.active .bar {
+      opacity: 1;
+    }
+    /* Weekend dead-zone for NYSE / CME — softened to "off but visible". */
+    .lane.closed .bar {
+      opacity: 0.30;
+      filter: saturate(0.5);
+    }
+
+    .now-line {
+      position: absolute;
+      top: -2px;
+      bottom: -2px;
+      width: 2px;
+      margin-left: -1px;
+      background: #ffffff;
+      box-shadow:
+        0 0 6px rgba(255, 255, 255, 0.9),
+        0 0 0 0.5px rgba(0, 0, 0, 0.85);
+      z-index: 3;
+      transition: left 0.5s ease;
+    }
+    .now-line::before {
+      content: '';
+      position: absolute;
+      top: -3px;
+      left: 50%;
+      transform: translateX(-50%);
+      border-left: 3px solid transparent;
+      border-right: 3px solid transparent;
+      border-top: 4px solid #ffffff;
+      filter: drop-shadow(0 0 1px rgba(0, 0, 0, 0.9));
+    }
+
+    .ses-axis {
+      display: flex;
+      gap: 8px;
+    }
+    .ses-axis .spacer { width: 36px; flex: none; }
+    .ses-axis .scale {
+      flex: 1;
+      display: flex;
+      justify-content: space-between;
+      font-size: 8px;
+      letter-spacing: 0.5px;
+      color: var(--theme-fg);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .ses-foot {
+      display: flex;
+      gap: 8px;
+    }
+    .ses-foot .spacer { width: 36px; flex: none; }
+    .ses-foot .txt {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 3px 8px;
+      font-size: 9px;
+      line-height: 1.35;
+      letter-spacing: 0.3px;
+      color: var(--theme-fg);
+      font-variant-numeric: tabular-nums;
+    }
+    .ses-foot .txt b {
+      color: var(--theme-fg);
+      font-weight: 600;
+    }
+  </style>
+</head>
+<body data-design-width="420" data-design-height="176">
+  <div class="card">
+  <div id="sessions">
+    <div class="ses-head">
+      <span class="active" id="sesActive">—</span>
+      <span class="utc">24/7 · UTC</span>
+    </div>
+    <div class="ses-row">
+      <div class="ses-names" id="sesNames"></div>
+      <div class="ses-track" id="sesTrack">
+        <div class="now-line" id="nowLine"></div>
+      </div>
+    </div>
+    <div class="ses-axis">
+      <span class="spacer"></span>
+      <span class="scale">
+        <span>00</span><span>06</span><span>12</span><span>18</span><span>24</span>
+      </span>
+    </div>
+    <div class="ses-foot">
+      <span class="spacer"></span>
+      <span class="txt" id="sesFoot">—</span>
+    </div>
+  </div>
+  </div><!-- /.card -->
+
+  <script>
+    const sesNamesEl  = document.getElementById('sesNames');
+    const sesTrackEl  = document.getElementById('sesTrack');
+    const sesActiveEl = document.getElementById('sesActive');
+    const sesFootEl   = document.getElementById('sesFoot');
+    const nowLineEl   = document.getElementById('nowLine');
+
+    // Default session set — the user can override the whole list from the
+    // control panel (per-widget settings.sessions). Each session is a
+    // plain object with name, color, start/end (HH:MM strings, UTC), and
+    // a `days` array of UTC weekday indices (0=Sun … 6=Sat) it shows on.
+    const ALL_DAYS = [0, 1, 2, 3, 4, 5, 6];
+    const DEFAULT_SESSIONS = [
+      { name: 'ASIA',   color: '#f06292', start: '00:00', end: '09:00', days: [0, 1, 2, 3, 4, 5, 6] },
+      { name: 'EU',     color: '#5c9dff', start: '07:00', end: '16:00', days: [0, 1, 2, 3, 4, 5, 6] },
+      { name: 'US',     color: '#ffb74d', start: '13:00', end: '22:00', days: [0, 1, 2, 3, 4, 5, 6] },
+      { name: 'NYSE',   color: '#66bb6a', start: '14:30', end: '21:00', days: [1, 2, 3, 4, 5] },
+      { name: 'CME',    color: '#b388ff', start: '23:00', end: '22:00', days: [1, 2, 3, 4, 5] },
+    ];
+
+    // Resolve which UTC weekdays a session shows on. New model: x.days
+    // (array of 0..6). Legacy rows carry x.weekday → Mon–Fri, else all days.
+    function daysOf(x) {
+      if (x && Array.isArray(x.days)) return x.days.map(Number);
+      return (x && x.weekday) ? [1, 2, 3, 4, 5] : ALL_DAYS.slice();
+    }
+
+    let sessions = DEFAULT_SESSIONS;
+    let laneEls  = [];
+
+    // Footer countdowns — toggles + labels owned by the control panel.
+    let footCfg = { showDailyClose: true, dailyCloseLabel: 'daily close', showDeribit: true, deribitLabel: 'Deribit exp' };
+
+    function pad2(n) { return String(n).padStart(2, '0'); }
+
+    function escapeHtml(s) {
+      return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+
+    // "HH:MM" → decimal hours. Accepts also plain integers or "H".
+    function parseHM(v) {
+      if (typeof v === 'number') return v;
+      const s = String(v || '').trim();
+      const m = s.match(/^(\d{1,2})(?::(\d{1,2}))?$/);
+      if (!m) return 0;
+      const h  = Math.max(0, Math.min(24, +m[1] || 0));
+      const mn = Math.max(0, Math.min(59, +(m[2] || 0)));
+      return h + mn / 60;
+    }
+
+    function segmentsOf(s) {
+      const a = parseHM(s.start);
+      const b = parseHM(s.end);
+      // Ranges that wrap past midnight (end <= start) come back as two
+      // pieces so the bar renders correctly on a single 0..24 axis.
+      if (b > a) return [[a, b]];
+      if (b === a) return [];
+      return [[a, 24], [0, b]];
+    }
+
+    function inSegments(s, h) {
+      return segmentsOf(s).some(([a, b]) => h >= a && h < b);
+    }
+
+    function rebuildLanes() {
+      sesNamesEl.innerHTML = '';
+      // Remove all bars but keep the now-line element.
+      for (const lane of Array.from(sesTrackEl.querySelectorAll('.lane'))) lane.remove();
+
+      laneEls = sessions.map((s) => {
+        const nm = document.createElement('span');
+        nm.textContent = (s.name || '').slice(0, 6);   // names column is narrow
+        nm.title = s.name || '';
+        sesNamesEl.appendChild(nm);
+
+        const lane = document.createElement('div');
+        lane.className = 'lane';
+        for (const [a, b] of segmentsOf(s)) {
+          const bar = document.createElement('div');
+          bar.className = 'bar';
+          bar.style.left            = (a / 24 * 100) + '%';
+          bar.style.width           = ((b - a) / 24 * 100) + '%';
+          bar.style.backgroundColor = s.color || '#888';
+          bar.style.color           = s.color || '#888';     // for currentColor on hover/glow if we add it back
+          lane.appendChild(bar);
+        }
+        // Insert lanes BEFORE the now-line so the white indicator stays
+        // on top of the bars.
+        sesTrackEl.insertBefore(lane, nowLineEl);
+        return lane;
+      });
+
+      // First paint state immediately.
+      updateSessions(new Date(Date.now() + offset));
+    }
+
+    // ─── NTP offset (shared via widgetAPI) ───
+    let offset = 0;
+    let syncFailed = false;
+
+    async function refreshNtpStatus() {
+      try {
+        const status = await window.widgetAPI.getNtpStatus();
+        offset     = status.offset || 0;
+        syncFailed = false;
+      } catch (e) {
+        syncFailed = true;
+      }
+    }
+    refreshNtpStatus();
+    setInterval(refreshNtpStatus, 5000);
+
+    let lastMinKey = -1;
+    function updateSessions(t) {
+      const h       = t.getUTCHours() + t.getUTCMinutes() / 60;
+      const day     = t.getUTCDay();             // 0=Sun … 6=Sat
+      nowLineEl.style.left = (h / 24 * 100) + '%';
+
+      const active = [];
+      sessions.forEach((s, i) => {
+        const closed = !daysOf(s).includes(day);
+        const on     = !closed && inSegments(s, h);
+        if (!laneEls[i]) return;
+        laneEls[i].classList.toggle('active', on);
+        laneEls[i].classList.toggle('closed', closed);
+        if (on) active.push((s.name || '').slice(0, 6));
+      });
+      sesActiveEl.textContent = active.length ? active.join(' · ') : 'Off-hours';
+
+      // Time-to-daily-close (00:00 UTC == typical BTC daily candle close).
+      const minsToClose = 24 * 60 - (t.getUTCHours() * 60 + t.getUTCMinutes());
+      const ch = Math.floor(minsToClose / 60);
+      const cm = minsToClose % 60;
+
+      // Next Deribit weekly expiry: Friday 08:00 UTC. If we're past that
+      // moment on a Friday, skip to next Friday.
+      let dd = (5 - day + 7) % 7;
+      if (dd === 0 && h >= 8) dd = 7;
+      const totalMin = dd * 24 * 60 + (8 * 60 - (t.getUTCHours() * 60 + t.getUTCMinutes()));
+      const dDays = Math.floor(totalMin / 1440);
+      const dHrs  = Math.floor((totalMin % 1440) / 60);
+      const dMin  = totalMin % 60;
+      const deribit = dDays > 0 ? `${dDays}d ${dHrs}h` : `${dHrs}h ${pad2(dMin)}m`;
+
+      const footParts = [];
+      if (footCfg.showDailyClose) {
+        footParts.push(`<span>${escapeHtml(footCfg.dailyCloseLabel)} <b>00:00</b> · ${ch}h ${pad2(cm)}m</span>`);
+      }
+      if (footCfg.showDeribit) {
+        footParts.push(`<span>${escapeHtml(footCfg.deribitLabel)} <b>Fri 08:00</b> · ${deribit}</span>`);
+      }
+      sesFootEl.innerHTML = footParts.join('');
+    }
+
+    function loop() {
+      const t      = new Date(Date.now() + offset);
+      const minKey = t.getUTCHours() * 60 + t.getUTCMinutes();
+      if (minKey !== lastMinKey) {
+        lastMinKey = minKey;
+        updateSessions(t);
+      }
+    }
+
+    // Read per-widget settings — list of sessions is owned by the
+    // control panel. Falls back to DEFAULT_SESSIONS if nothing's saved.
+    function applySettings(s) {
+      const list = (s && Array.isArray(s.sessions) && s.sessions.length)
+        ? s.sessions.map((x) => ({
+            name:    (x && x.name)  ? String(x.name).slice(0, 32) : '?',
+            color:   (x && x.color) ? String(x.color)             : '#888',
+            start:   (x && x.start != null) ? String(x.start)     : '00:00',
+            end:     (x && x.end   != null) ? String(x.end)       : '24:00',
+            days:    daysOf(x),
+          }))
+        : DEFAULT_SESSIONS;
+      sessions   = list;
+      footCfg = {
+        showDailyClose:  (s && s.showDailyClose  != null) ? !!s.showDailyClose : true,
+        dailyCloseLabel: (s && s.dailyCloseLabel != null && String(s.dailyCloseLabel).trim()) ? String(s.dailyCloseLabel) : 'daily close',
+        showDeribit:     (s && s.showDeribit     != null) ? !!s.showDeribit : true,
+        deribitLabel:    (s && s.deribitLabel    != null && String(s.deribitLabel).trim()) ? String(s.deribitLabel) : 'Deribit exp',
+      };
+      lastMinKey = -1;          // force one update next loop tick
+      rebuildLanes();
+    }
+
+    if (window.widgetAPI) {
+      window.widgetAPI.getSettings().then(applySettings).catch(() => applySettings({}));
+      window.widgetAPI.onSettings(applySettings);
+    } else {
+      applySettings({});
+    }
+    setInterval(loop, 1000);
+  </script>
+</body>
+</html>

@@ -1,0 +1,33 @@
+# Pinboard plugins — .gitignore
+#
+# Plugins are pure HTML/CSS/JS — no bundler, no compiled output in
+# plugins/. The only generated artefacts are the ZIPs under dist/.
+
+# ── Build output ────────────────────────────────────────────────────
+dist/
+
+# ── Logs ────────────────────────────────────────────────────────────
+*.log
+logs/
+
+# ── Editors / IDEs ──────────────────────────────────────────────────
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# ── OS metadata ─────────────────────────────────────────────────────
+.DS_Store
+Thumbs.db
+desktop.ini
+ehthumbs.db
+
+# ── Claude Code — dev-machine state ─────────────────────────────────
+.claude/
+
+# ── Node ────────────────────────────────────────────────────────────
+node_modules/
+
+# ── Local tooling (portable gh CLI for releases) ────────────────────
+tools/

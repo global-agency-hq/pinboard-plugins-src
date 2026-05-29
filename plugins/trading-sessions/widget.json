@@ -1,0 +1,63 @@
+{
+  "name": "trading-sessions",
+  "displayName": "Trading Sessions",
+  "description": "24h timeline of crypto + stock sessions (Asia/EU/US/NYSE/CME) with NTP-accurate now-line, daily close + Deribit expiry countdowns",
+  "version": "1.0.0",
+  "author": "Global Agency",
+  "defaults": {
+    "width": 420,
+    "height": 176
+  },
+  "settings": {
+    "title": "Trading Sessions",
+    "help": "All times in UTC. If end < start, the session wraps past midnight (e.g. 22:00 → 06:00). Under each session, tick the days of the week it should show on (e.g. untick Sat/Sun for stocks and futures).\n\nFooter countdowns (shown under the bars):\n• “Daily close” — time left until 00:00 UTC, when the daily candle closes on most crypto exchanges (e.g. BTC).\n• “Deribit expiry” — time left until Deribit's weekly options expiry, every Friday 08:00 UTC.\nUntick a box to hide that line, or rename its label.",
+    "fields": [
+      {
+        "name": "sessions",
+        "type": "session-list",
+        "label": "Sessions",
+        "default": [
+          {
+            "name": "ASIA",
+            "color": "#f06292",
+            "start": "00:00",
+            "end": "09:00",
+            "days": [0, 1, 2, 3, 4, 5, 6]
+          },
+          {
+            "name": "EU",
+            "color": "#5c9dff",
+            "start": "07:00",
+            "end": "16:00",
+            "days": [0, 1, 2, 3, 4, 5, 6]
+          },
+          {
+            "name": "US",
+            "color": "#ffb74d",
+            "start": "13:00",
+            "end": "22:00",
+            "days": [0, 1, 2, 3, 4, 5, 6]
+          },
+          {
+            "name": "NYSE",
+            "color": "#66bb6a",
+            "start": "14:30",
+            "end": "21:00",
+            "days": [1, 2, 3, 4, 5]
+          },
+          {
+            "name": "CME",
+            "color": "#b388ff",
+            "start": "23:00",
+            "end": "22:00",
+            "days": [1, 2, 3, 4, 5]
+          }
+        ]
+      },
+      { "name": "showDailyClose",  "type": "boolean", "label": "Show daily-close countdown (00:00 UTC)",        "default": true },
+      { "name": "dailyCloseLabel", "type": "text",    "label": "Daily-close label",                             "default": "daily close" },
+      { "name": "showDeribit",     "type": "boolean", "label": "Show Deribit expiry countdown (Fri 08:00 UTC)", "default": true },
+      { "name": "deribitLabel",    "type": "text",    "label": "Deribit expiry label",                          "default": "Deribit exp" }
+    ]
+  }
+}
